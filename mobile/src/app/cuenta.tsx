@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Linking, TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { showAlert } from '../lib/alerts';
 
 export default function CuentaScreen() {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [socio, setSocio] = useState<any>(null);
   const [cuotaValor, setCuotaValor] = useState(1500);
@@ -94,16 +97,16 @@ export default function CuentaScreen() {
 
       if (error) {
         console.error('Error al asociarse:', error);
-        alert('No se pudo registrar la adhesión en este momento. Intenta nuevamente más tarde.');
+        showAlert('No se pudo registrar la adhesión en este momento. Intenta nuevamente más tarde.');
         return;
       }
 
       setShowSubscribeConfirm(false);
       await cargarEstadoCuenta();
-      alert('¡Gracias por sumarte como Socio Aportante de Bomberos Voluntarios de Verónica!');
+      showAlert('¡Gracias por sumarte como Socio Aportante de Bomberos Voluntarios de Verónica!');
     } catch (error) {
       console.error(error);
-      alert('Error de conexión.');
+      showAlert('Error de conexión.');
     } finally {
       setIsProcessing(false);
     }
@@ -123,16 +126,16 @@ export default function CuentaScreen() {
 
       if (error) {
         console.error('Error al dar de baja cuota:', error);
-        alert('No se pudo actualizar tu preferencia en este momento.');
+        showAlert('No se pudo actualizar tu preferencia en este momento.');
         return;
       }
 
       setShowUnsubscribeConfirm(false);
       await cargarEstadoCuenta();
-      alert('Se dio de baja tu adhesión a la cuota mensual. Tu cuenta comunitaria de emergencias continúa 100% activa y gratuita.');
+      showAlert('Se dio de baja tu adhesión a la cuota mensual. Tu cuenta comunitaria de emergencias continúa 100% activa y gratuita.');
     } catch (error) {
       console.error(error);
-      alert('Error de conexión.');
+      showAlert('Error de conexión.');
     } finally {
       setIsProcessing(false);
     }
@@ -161,10 +164,10 @@ export default function CuentaScreen() {
       if (data.url) {
         Linking.openURL(data.url); // Abre MercadoPago
       } else {
-        alert('Error al conectar con MercadoPago');
+        showAlert('Error al conectar con MercadoPago');
       }
     } catch (error) {
-      alert('Error de conexión.');
+      showAlert('Error de conexión.');
     } finally {
       setIsProcessing(false);
     }
@@ -190,7 +193,7 @@ export default function CuentaScreen() {
         setDonationAmount('');
       }
     } catch (error) {
-      alert('Error de conexión.');
+      showAlert('Error de conexión.');
     } finally {
       setIsProcessing(false);
     }
@@ -208,7 +211,7 @@ export default function CuentaScreen() {
     <View style={styles.container}>
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
 
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 10, Platform.OS === 'web' ? 20 : 54) }]}>
         <View style={styles.headerTopBar}>
           <TouchableOpacity
             style={styles.backButton}
@@ -222,7 +225,10 @@ export default function CuentaScreen() {
         <Text style={styles.subtitle}>Bomberos Voluntarios de Verónica</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContainer, { paddingBottom: Math.max(insets.bottom + 24, 40) }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Estado según si el vecino se adhirió voluntariamente a cuota mensual o usa la cuenta gratuita */}
         {!esSocioAportante ? (
           <>

@@ -1,16 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, ScrollView, Platform, TouchableOpacity, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { triggerLocalAlertNotification } from '../lib/notificationSounds';
+import { showAlert } from '../lib/alerts';
 
 export default function NotificationsScreen() {
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<'generales' | 'mis_alertas'>('generales');
   const [notificacionesGenerales, setNotificacionesGenerales] = useState<any[]>([]);
   const [misAlertas, setMisAlertas] = useState<any[]>([]);
+  const [hasSession, setHasSession] = useState<boolean>(false);
 
   useEffect(() => {
     fetchData();
@@ -36,7 +39,7 @@ export default function NotificationsScreen() {
   }, []);
 
   const fetchData = async () => {
-    // 1. Cargar Comunicados Oficiales
+    // 1. Cargar Comunicados Oficiales (públicos, no requieren cuenta)
     const { data: comunicados } = await supabase
       .from('comunicados')
       .select('*')
@@ -44,8 +47,9 @@ export default function NotificationsScreen() {
       .limit(10);
     if (comunicados) setNotificacionesGenerales(comunicados);
 
-    // 2. Cargar Mis Alertas Históricas
+    // 2. Cargar Mis Alertas Históricas (solo si tiene sesión iniciada)
     const socioId = await AsyncStorage.getItem('socioId');
+    setHasSession(Boolean(socioId));
     if (socioId) {
       const { data: alertas } = await supabase
         .from('alertas')
@@ -57,16 +61,32 @@ export default function NotificationsScreen() {
     }
   };
 
+  const openIncidentLocation = (lat: number, lng: number) => {
+    const latLng = `${lat},${lng}`;
+    const label = encodeURIComponent('Ubicación del Incidente');
+    const url = Platform.select({
+      ios: `https://maps.apple.com/?ll=${latLng}&q=${label}`,
+      android: `geo:0,0?q=${latLng}(${label})`,
+      web: `https://www.google.com/maps/search/?api=1&query=${latLng}`,
+    }) || `https://www.google.com/maps/search/?api=1&query=${latLng}`;
+
+    Linking.openURL(url).catch(() => {
+      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${latLng}`).catch(() => {
+        showAlert('No se pudo abrir la aplicación de mapas en este dispositivo.');
+      });
+    });
+  };
+
   return (
     <View style={styles.container}>
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
       
       {/* Cabecera */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 10, Platform.OS === 'web' ? 20 : 54) }]}>
         <View style={styles.headerTopBar}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => router.push('/')}
+            onPress={() => router.push(hasSession ? '/' : '/register')}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Text style={styles.backButtonText}>← Volver</Text>
@@ -94,7 +114,10 @@ export default function NotificationsScreen() {
       </View>
 
       {/* Lista de Notificaciones */}
-      <ScrollView contentContainerStyle={styles.listContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.listContainer, { paddingBottom: Math.max(insets.bottom + 24, 32) }]}
+        showsVerticalScrollIndicator={false}
+      >
         
         {activeTab === 'generales' && notificacionesGenerales.map(notif => (
           <View key={notif.id} style={styles.card}>
@@ -109,19 +132,7 @@ export default function NotificationsScreen() {
             {notif.lat && notif.lng && (
               <TouchableOpacity 
                 style={styles.locationBtn}
-                onPress={() => {
-                  const lat = notif.lat;
-                  const lng = notif.lng;
-                  const scheme = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
-                  const latLng = `${lat},${lng}`;
-                  const label = 'Ubicación del Incidente';
-                  const url = Platform.select({
-                    ios: `${scheme}${label}@${latLng}`,
-                    android: `${scheme}${latLng}(${label})`,
-                    web: `https://www.google.com/maps/search/?api=1&query=${latLng}`
-                  });
-                  Linking.openURL(url as string);
-                }}
+                onPress={() => openIncidentLocation(notif.lat, notif.lng)}
               >
                 <Text style={styles.locationBtnText}>📍 Ver Ubicación del Incidente</Text>
               </TouchableOpacity>
@@ -129,7 +140,22 @@ export default function NotificationsScreen() {
           </View>
         ))}
 
-        {activeTab === 'mis_alertas' && misAlertas.map(alerta => (
+        {activeTab === 'mis_alertas' && !hasSession && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Inicia sesión para ver tus alertas</Text>
+            <Text style={styles.cardDetail}>
+              Para activar el botón de emergencias SOS y consultar el historial de tus reportes, necesitás registrarte con tus datos de contacto y dirección para que las dotaciones puedan ubicarte.
+            </Text>
+            <TouchableOpacity
+              style={styles.locationBtn}
+              onPress={() => router.replace('/register')}
+            >
+              <Text style={styles.locationBtnText}>Ir a Iniciar Sesión / Registro</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {activeTab === 'mis_alertas' && hasSession && misAlertas.map(alerta => (
           <View key={alerta.id} style={styles.card}>
              <View style={styles.cardHeader}>
               <Text style={styles.textWarning}>TÚ REPORTASTE</Text>
@@ -146,7 +172,7 @@ export default function NotificationsScreen() {
         ))}
 
         {(activeTab === 'generales' && notificacionesGenerales.length === 0) || 
-         (activeTab === 'mis_alertas' && misAlertas.length === 0) ? (
+         (activeTab === 'mis_alertas' && hasSession && misAlertas.length === 0) ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateText}>No hay novedades por aquí.</Text>
           </View>

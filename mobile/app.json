@@ -5,15 +5,14 @@
     "version": "1.0.19",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": "bomberosbvv",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.bvv.bomberos",
+      "buildNumber": "1",
       "supportsTablet": false,
-      "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -27,7 +26,7 @@
         "POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0f172a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -44,7 +43,6 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio.",
           "locationWhenInUsePermission": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio."
         }
       ],
@@ -63,11 +61,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
-          }
+          "backgroundColor": "#0f172a",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 180
         }
       ],
       "./plugins/withOptionalPortrait"

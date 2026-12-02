@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,11 +10,12 @@ import {
   getSelectedSoundId, 
   setSelectedSoundId, 
   playSampleSound, 
-  stopSampleSound, 
-  AlertSoundOption 
+  stopSampleSound 
 } from '../lib/notificationSounds';
+import { showAlert } from '../lib/alerts';
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedSound, setSelectedSound] = useState<string>('sirena_cuartel');
@@ -44,7 +46,7 @@ export default function ProfileScreen() {
         setSelectedSound(savedSound);
       } catch (error) {
         console.error('Error fetching profile:', error);
-        alert('Hubo un error cargando tu perfil.');
+        showAlert('Hubo un error cargando tu perfil.');
       } finally {
         setLoading(false);
       }
@@ -110,10 +112,11 @@ export default function ProfileScreen() {
       }
       await AsyncStorage.removeItem('socioId');
       setShowDeleteConfirm(false);
+      showAlert('Tu cuenta y datos personales fueron eliminados correctamente.');
       router.replace('/register');
     } catch (error) {
       console.error('Error eliminando cuenta:', error);
-      alert('No se pudo completar la eliminación de la cuenta. Intenta nuevamente.');
+      showAlert('No se pudo completar la eliminación de la cuenta. Intenta nuevamente.');
     } finally {
       setIsDeleting(false);
     }
@@ -132,7 +135,7 @@ export default function ProfileScreen() {
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
       
       {/* Cabecera Superior Fija con Botón Volver */}
-      <View style={styles.topHeader}>
+      <View style={[styles.topHeader, { paddingTop: Math.max(insets.top + 10, Platform.OS === 'web' ? 20 : 54) }]}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={async () => {
@@ -148,7 +151,10 @@ export default function ProfileScreen() {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContainer, { paddingBottom: Math.max(insets.bottom + 24, 36) }]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
           <View style={styles.avatarCircle}>
             <Text style={{ fontSize: 30 }}>👤</Text>

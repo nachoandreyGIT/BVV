@@ -8,15 +8,17 @@ import {
   ScrollView, 
   Platform, 
   KeyboardAvoidingView,
-  Linking,
-  ActivityIndicator
+  Linking
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import { showAlert } from '../lib/alerts';
 
 export default function PaymentScreen() {
+  const insets = useSafeAreaInsets();
   const [showDonationSection, setShowDonationSection] = useState(false);
   const [donationAmount, setDonationAmount] = useState('');
   const [cuotaValor, setCuotaValor] = useState(1500);
@@ -84,7 +86,7 @@ export default function PaymentScreen() {
 
   const handleDonation = async () => {
     if (!donationAmount || isNaN(Number(donationAmount)) || Number(donationAmount) <= 0) {
-      alert('Por favor, ingresa un monto válido.');
+      showAlert('Por favor, ingresa un monto válido.');
       return;
     }
     setIsProcessing(true);
@@ -121,7 +123,16 @@ export default function PaymentScreen() {
     >
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
       
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContainer,
+          {
+            paddingTop: Math.max(insets.top + 16, Platform.OS === 'web' ? 40 : 64),
+            paddingBottom: Math.max(insets.bottom + 32, 60),
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         
         {/* Cabecera de Bienvenida */}
         <View style={styles.header}>
@@ -130,7 +141,9 @@ export default function PaymentScreen() {
           </View>
           <Text style={styles.title}>¡Bienvenido a Bomberos Verónica!</Text>
           <Text style={styles.subtitle}>
-            Tu cuenta comunitaria está activa. Te explicamos cómo funciona el servicio y cómo podés colaborar.
+            {Platform.OS === 'ios'
+              ? 'Tu cuenta comunitaria está activa. Te explicamos cómo funciona el servicio de emergencias.'
+              : 'Tu cuenta comunitaria está activa. Te explicamos cómo funciona el servicio y cómo podés colaborar.'}
           </Text>
         </View>
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, Dimensions, Vibration, Platform, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import { router, Redirect } from 'expo-router';
 import { supabase } from '../lib/supabase';
@@ -32,6 +33,7 @@ const { width } = Dimensions.get('window');
 const buttonSize = Math.min(width * 0.58, 220); 
 
 export default function PanicScreen() {
+  const insets = useSafeAreaInsets();
   const [activeAlert, setActiveAlert] = useState<'ayuda' | 'fire' | 'accident' | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -105,7 +107,7 @@ export default function PanicScreen() {
               await setSelectedSoundId(currentSound);
             }
           } catch (tokenError) {
-            console.log('Error obteniendo Push Token (Falta google-services.json si es Android):', tokenError);
+            console.log('Error obteniendo Push Token:', tokenError);
           }
         }
       } catch (e) {
@@ -392,7 +394,7 @@ export default function PanicScreen() {
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
       
       {/* Cabecera y Menú */}
-      <View style={styles.header}>
+      <View style={[styles.header, { top: Math.max(insets.top + 8, Platform.OS === 'web' ? 20 : 52) }]}>
         <TouchableOpacity 
           style={styles.hamburgerButton} 
           onPress={() => setMenuVisible(!menuVisible)}
@@ -407,7 +409,7 @@ export default function PanicScreen() {
 
       {/* Dropdown Menu Overlay */}
       {menuVisible && (
-        <View style={styles.dropdownMenu}>
+        <View style={[styles.dropdownMenu, { top: Math.max(insets.top + 68, Platform.OS === 'web' ? 80 : 112) }]}>
           <TouchableOpacity style={styles.menuItem} onPress={() => { setMenuVisible(false); }}>
             <Text style={styles.menuItemText}>🏠 Pantalla de Inicio (SOS)</Text>
           </TouchableOpacity>
@@ -428,7 +430,7 @@ export default function PanicScreen() {
         </View>
       )}
 
-      <View style={styles.mainContent}>
+      <View style={[styles.mainContent, { paddingTop: Math.max(insets.top + 72, Platform.OS === 'web' ? 60 : 100), paddingBottom: Math.max(insets.bottom + 16, 24) }]}>
         {/* Tarjeta Informativa de Emergencia */}
         <View style={styles.instructionCard}>
           <Text style={styles.instructionBadge}>CENTRAL DE EMERGENCIAS</Text>
@@ -455,7 +457,8 @@ export default function PanicScreen() {
         </View>
 
         <Text style={styles.footerNote}>
-          🛡️ Servicio público de auxilio gratuito 24 hs • Verónica
+          🛡️ Servicio público de auxilio gratuito 24 hs • Verónica{'\n'}
+          Canal complementario: ante falta de señal llame al 100 o 911
         </Text>
       </View>
     </View>

@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, Platform, KeyboardAvoidingView, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { showAlert } from '../lib/alerts';
 
 export default function RegisterScreen() {
+  const insets = useSafeAreaInsets();
   const [isLogin, setIsLogin] = useState(true); // Por defecto mostrar Iniciar Sesión
   const [isRecovering, setIsRecovering] = useState(false); // Modo Recuperar Contraseña
   const [formData, setFormData] = useState({
@@ -26,7 +29,7 @@ export default function RegisterScreen() {
 
   const handleLogin = async () => {
     if (!formData.phone || !formData.password) {
-      alert('Por favor, ingresa tu teléfono y contraseña.');
+      showAlert('Por favor, ingresa tu teléfono y contraseña.');
       return;
     }
 
@@ -44,7 +47,7 @@ export default function RegisterScreen() {
 
     if (error || !data) {
       console.error('Error al iniciar sesión:', error);
-      alert(`Error: ${error?.message || 'Usuario no encontrado'}. Verifica tus credenciales.`);
+      showAlert(`Error: ${error?.message || 'Usuario no encontrado'}. Verifica tus credenciales.`);
       return;
     }
 
@@ -59,12 +62,12 @@ export default function RegisterScreen() {
     const newPassClean = recoveryData.newPassword.trim();
 
     if (!phoneClean || !emailClean || !newPassClean) {
-      alert('Por favor, ingresa tu teléfono, tu correo electrónico registrado y la nueva contraseña.');
+      showAlert('Por favor, ingresa tu teléfono, tu correo electrónico registrado y la nueva contraseña.');
       return;
     }
 
     if (newPassClean.length < 4) {
-      alert('La nueva contraseña debe tener al menos 4 caracteres.');
+      showAlert('La nueva contraseña debe tener al menos 4 caracteres.');
       return;
     }
 
@@ -80,14 +83,14 @@ export default function RegisterScreen() {
 
       if (findError || !socio) {
         setLoading(false);
-        alert('No encontramos ningún vecino registrado con ese número de teléfono.');
+        showAlert('No encontramos ningún vecino registrado con ese número de teléfono.');
         return;
       }
 
       const socioEmail = (socio.email || '').trim().toLowerCase();
       if (!socioEmail || socioEmail !== emailClean) {
         setLoading(false);
-        alert('El correo electrónico ingresado no coincide con el registrado para ese número de teléfono.');
+        showAlert('El correo electrónico ingresado no coincide con el registrado para ese número de teléfono.');
         return;
       }
 
@@ -101,25 +104,25 @@ export default function RegisterScreen() {
 
       if (updateError) {
         console.error('Error al actualizar contraseña:', updateError);
-        alert('Hubo un error al guardar la nueva contraseña. Intenta nuevamente.');
+        showAlert('Hubo un error al guardar la nueva contraseña. Intenta nuevamente.');
         return;
       }
 
       // Guardar sesión y entrar directamente
       await AsyncStorage.setItem('socioId', socio.id.toString());
-      alert(`¡Contraseña actualizada con éxito! Bienvenido/a de nuevo, ${socio.nombre}.`);
+      showAlert(`¡Contraseña actualizada con éxito! Bienvenido/a de nuevo, ${socio.nombre}.`);
       setIsRecovering(false);
       router.replace('/');
     } catch (e) {
       setLoading(false);
       console.error('Error en recuperación de clave:', e);
-      alert('Error de conexión al intentar recuperar la contraseña.');
+      showAlert('Error de conexión al intentar recuperar la contraseña.');
     }
   };
 
   const handleRegister = async () => {
     if (!formData.fullName || !formData.email || !formData.phone || !formData.password || !formData.homeDescription) {
-      alert('Por favor, completa los campos requeridos marcados con (*)');
+      showAlert('Por favor, completa los campos requeridos marcados con (*)');
       return;
     }
 
@@ -138,14 +141,13 @@ export default function RegisterScreen() {
 
     if (error) {
       console.error('Error al registrar:', error);
-      alert('Hubo un error al registrar: ' + error.message);
+      showAlert('Hubo un error al registrar: ' + error.message);
       return;
     }
 
     if (data && data[0]) {
       // Guardar el ID del socio localmente para poder enviar alertas luego
       await AsyncStorage.setItem('socioId', data[0].id.toString());
-      // Después de registrarse, podríamos mandarlo a payment, pero por ahora lo mandamos a inicio para no trabarlo
       router.replace('/payment');
     }
   };
@@ -157,7 +159,16 @@ export default function RegisterScreen() {
     >
       <LinearGradient colors={['#0f172a', '#000000']} style={StyleSheet.absoluteFill} />
       
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContainer,
+          {
+            paddingTop: Math.max(insets.top + 20, Platform.OS === 'web' ? 40 : 64),
+            paddingBottom: Math.max(insets.bottom + 24, 36),
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         
         <View style={styles.header}>
           <Text style={styles.title}>Bomberos Voluntarios</Text>
@@ -382,8 +393,20 @@ export default function RegisterScreen() {
 
         </View>
 
+        {/* Acceso sin registro a Avisos Públicos (Cumplimiento App Store Guideline 5.1.1) */}
         <TouchableOpacity
-          style={{ marginTop: 20, marginBottom: 30, padding: 10 }}
+          style={styles.publicNoticesButton}
+          onPress={() => router.push('/notifications')}
+        >
+          <Text style={styles.publicNoticesButtonText}>🔔 Ver avisos a la comunidad (sin registro)</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.emergencyDisclaimer}>
+          Canal complementario de emergencias locales. Ante falta de señal o urgencia extrema, llame al 100 (Bomberos) o 911.
+        </Text>
+
+        <TouchableOpacity
+          style={{ marginTop: 12, marginBottom: 24, padding: 10 }}
           onPress={() => Linking.openURL('https://bomberos-veronica.vercel.app/privacidad')}
         >
           <Text style={{ color: '#94a3b8', fontSize: 13, textDecorationLine: 'underline', textAlign: 'center' }}>
@@ -524,5 +547,32 @@ const styles = StyleSheet.create({
     color: '#38bdf8',
     fontSize: 14,
     fontWeight: '600',
+  },
+  publicNoticesButton: {
+    marginTop: 18,
+    width: '100%',
+    maxWidth: 500,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.35)',
+    alignItems: 'center',
+  },
+  publicNoticesButtonText: {
+    color: '#7dd3fc',
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emergencyDisclaimer: {
+    marginTop: 14,
+    maxWidth: 460,
+    color: '#64748b',
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 });
