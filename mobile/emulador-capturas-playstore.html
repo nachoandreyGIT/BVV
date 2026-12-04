@@ -36,17 +36,19 @@
     }
     body.capture-mode .workspace {
       padding: 0 !important;
+      margin: 0 !important;
       width: 100vw !important;
       height: 100vh !important;
       display: block !important;
     }
     body.capture-mode .device-frame {
-      width: 100vw !important;
-      height: 100vh !important;
+      width: var(--capture-w, 100vw) !important;
+      height: var(--capture-h, 100vh) !important;
       border: none !important;
       border-radius: 0 !important;
       box-shadow: none !important;
-      transform: none !important;
+      transform: scale(var(--capture-scale, 1)) !important;
+      transform-origin: top left !important;
     }
 
     /* SIDEBAR DE CONTROL */
@@ -452,10 +454,10 @@
     }
     .help-text {
       color: rgba(255, 255, 255, 0.85);
-      font-size: 11px;
+      font-size: 10px;
       margin-top: 8px;
       text-transform: uppercase;
-      letter-spacing: 1.5px;
+      letter-spacing: 1px;
       font-weight: 600;
     }
     .footer-note {
@@ -744,17 +746,31 @@
       document.getElementById('plat-android').classList.toggle('active', plat === 'android');
       document.getElementById('plat-ios').classList.toggle('active', plat === 'ios');
 
+      const statusBar = document.getElementById('status-bar');
+      const statusTime = document.getElementById('status-time');
       const statusIcons = document.getElementById('status-icons');
       const navPill = document.getElementById('nav-pill');
       const labelS6 = document.getElementById('label-s6');
 
       if (plat === 'ios') {
-        statusIcons.innerHTML = '<span>•••</span><span>5G</span><span>🔋</span>';
-        navPill.style.width = '134px';
+        statusBar.style.height = '50px';
+        statusBar.style.padding = '12px 26px 0';
+        statusBar.style.fontSize = '15px';
+        if (statusTime) statusTime.textContent = '9:41';
+        statusIcons.innerHTML = `
+          <svg width="18" height="12" viewBox="0 0 18 12" fill="none"><rect x="0" y="7" width="3" height="5" rx="1" fill="#f8fafc"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#f8fafc"/><rect x="10" y="2.5" width="3" height="9.5" rx="1" fill="#f8fafc"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#f8fafc"/></svg>
+          <span style="font-size:13px;font-weight:700;letter-spacing:0.2px;margin:0 2px;">5G</span>
+          <svg width="26" height="13" viewBox="0 0 26 13" fill="none"><rect x="0.75" y="0.75" width="21.5" height="11.5" rx="3" stroke="#f8fafc" stroke-width="1.5" stroke-opacity="0.75"/><rect x="2.5" y="2.5" width="18" height="8" rx="1.6" fill="#f8fafc"/><path d="M23.8 4.2v4.6a1.8 1.8 0 0 0 0-4.6Z" fill="#f8fafc" fill-opacity="0.7"/></svg>
+        `;
+        navPill.style.width = '144px';
         navPill.style.height = '5px';
-        navPill.style.background = 'rgba(255, 255, 255, 0.65)';
+        navPill.style.background = 'rgba(255, 255, 255, 0.75)';
         if (labelS6) labelS6.textContent = '6. Estado de Socio (Sin Pagos)';
       } else {
+        statusBar.style.height = '32px';
+        statusBar.style.padding = '0 20px';
+        statusBar.style.fontSize = '12px';
+        if (statusTime) statusTime.textContent = '09:41';
         statusIcons.innerHTML = '<span>📍 GPS</span><span>5G</span><span>📶</span><span>🔋 100%</span>';
         navPill.style.width = '110px';
         navPill.style.height = '4px';
@@ -1050,6 +1066,21 @@
       const activeBtn = document.getElementById('btn-s' + id);
       if (activeBtn) activeBtn.classList.add('active');
       document.getElementById('app-screen').innerHTML = getScreenHTML(id);
+
+      const statusBar = document.getElementById('status-bar');
+      const navBar = document.querySelector('.android-nav-bar');
+      if (statusBar && navBar) {
+        if (id === 3) {
+          statusBar.style.background = '#7f1d1d';
+          navBar.style.background = '#000000';
+        } else if (id === 4) {
+          statusBar.style.background = '#166534';
+          navBar.style.background = '#14532d';
+        } else {
+          statusBar.style.background = '#0f172a';
+          navBar.style.background = '#000000';
+        }
+      }
     }
 
     function toggleMenu() {
@@ -1072,6 +1103,12 @@
     const params = new URLSearchParams(window.location.search);
     if (params.get('capture') === '1') {
       document.body.classList.add('capture-mode');
+      const cw = params.get('w');
+      const ch = params.get('h');
+      const cs = params.get('scale');
+      if (cw) document.documentElement.style.setProperty('--capture-w', cw + 'px');
+      if (ch) document.documentElement.style.setProperty('--capture-h', ch + 'px');
+      if (cs) document.documentElement.style.setProperty('--capture-scale', cs);
     }
     if (params.get('platform') === 'ios') {
       setStorePlatform('ios');
