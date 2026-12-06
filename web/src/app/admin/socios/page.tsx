@@ -1,7 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { Search, HeartHandshake, DollarSign, Settings, Ban, Trash2, CheckCircle2, ShieldAlert, KeyRound, BellRing, UserCheck } from 'lucide-react';
+import { Search, HeartHandshake, DollarSign, Settings, Ban, Trash2, CheckCircle2, ShieldAlert, KeyRound, BellRing, UserCheck, PhoneCall } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import VoiceCallPanel, { VoiceCallTarget } from '@/components/VoiceCallPanel';
 
 export default function SociosManagement() {
   const [socios, setSocios] = useState<any[]>([]);
@@ -9,10 +10,24 @@ export default function SociosManagement() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMembresia, setFilterMembresia] = useState<'todos' | 'aportantes' | 'gratuitos' | 'deuda'>('todos');
+  const [activeVoiceCall, setActiveVoiceCall] = useState<VoiceCallTarget | null>(null);
+  const [operadorUsuario, setOperadorUsuario] = useState<string>('Administración Cuartel');
 
   useEffect(() => {
+    const u = localStorage.getItem('usuario');
+    if (u) setOperadorUsuario(u);
     fetchData();
   }, []);
+
+  const handleLlamarSocio = (socio: any) => {
+    setActiveVoiceCall({
+      alertaId: null,
+      socioId: socio.id,
+      vecinoNombre: socio.nombre || 'Vecino',
+      vecinoTelefono: socio.telefono || 'N/A',
+      vecinoDireccion: socio.direccion || 'N/A',
+    });
+  };
 
   const fetchData = async () => {
     // Traer configuracion cuota
@@ -350,6 +365,18 @@ export default function SociosManagement() {
                 <UserCheck size={14} /> {socio.esAportante ? 'Quitar Cuota' : 'Hacer Aportante'}
               </button>
               <button
+                onClick={() => handleLlamarSocio(socio)}
+                disabled={activeVoiceCall?.socioId === socio.id}
+                className={`flex-1 min-w-[115px] justify-center px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5 border text-xs font-bold ${
+                  activeVoiceCall?.socioId === socio.id
+                    ? 'bg-emerald-600/30 text-emerald-200 border-emerald-400/60 cursor-default'
+                    : 'bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/40 border-emerald-500/40'
+                }`}
+                title="Iniciar llamada de voz en vivo directo a la app de este usuario (sin generar alerta ni avisar a otros)"
+              >
+                <PhoneCall size={14} /> {activeVoiceCall?.socioId === socio.id ? 'Llamando...' : 'Llamar'}
+              </button>
+              <button
                 onClick={() => handleTestPush(socio)}
                 className={`flex-1 min-w-[125px] justify-center px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5 border text-xs font-bold ${
                   socio.push_token
@@ -506,6 +533,18 @@ export default function SociosManagement() {
                     <UserCheck size={14} /> {socio.esAportante ? 'Quitar Cuota' : 'Hacer Aportante'}
                   </button>
                   <button
+                    onClick={() => handleLlamarSocio(socio)}
+                    disabled={activeVoiceCall?.socioId === socio.id}
+                    className={`px-2 py-1 rounded transition-colors flex items-center gap-1 border text-xs font-bold ${
+                      activeVoiceCall?.socioId === socio.id
+                        ? 'bg-emerald-600/30 text-emerald-200 border-emerald-400/60 cursor-default'
+                        : 'bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/40 border-emerald-500/40'
+                    }`}
+                    title="Iniciar llamada de voz en vivo directo a la app de este usuario (sin generar alerta ni avisar a otros)"
+                  >
+                    <PhoneCall size={14} /> {activeVoiceCall?.socioId === socio.id ? 'Llamando...' : 'Llamar'}
+                  </button>
+                  <button
                     onClick={() => handleTestPush(socio)}
                     className={`px-2 py-1 rounded transition-colors flex items-center gap-1 border text-xs font-bold ${
                       socio.push_token
@@ -569,6 +608,14 @@ export default function SociosManagement() {
         </table>
         </div>
       </div>
+      {activeVoiceCall && (
+        <VoiceCallPanel
+          key={activeVoiceCall.socioId}
+          target={activeVoiceCall}
+          operadorNombre={operadorUsuario}
+          onClose={() => setActiveVoiceCall(null)}
+        />
+      )}
     </div>
   );
 }

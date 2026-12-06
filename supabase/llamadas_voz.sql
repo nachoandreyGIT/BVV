@@ -6,7 +6,7 @@
 
 create table if not exists public.llamadas_voz (
   id uuid primary key default gen_random_uuid(),
-  alerta_id uuid not null references public.alertas(id) on delete cascade,
+  alerta_id uuid references public.alertas(id) on delete cascade,
   socio_id uuid not null references public.socios(id) on delete cascade,
   room_name text not null,
   estado text not null default 'llamando'
@@ -15,6 +15,9 @@ create table if not exists public.llamadas_voz (
   created_at timestamptz not null default now(),
   ended_at timestamptz
 );
+
+-- Permite llamadas directas desde el Padrón (sin una alerta de emergencia previa)
+alter table public.llamadas_voz alter column alerta_id drop not null;
 
 create index if not exists idx_llamadas_voz_socio_estado
   on public.llamadas_voz (socio_id, estado, created_at desc);

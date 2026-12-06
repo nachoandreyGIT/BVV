@@ -28,7 +28,7 @@ const API_BASE_URL =
 
 interface LlamadaVozRow {
   id: string;
-  alerta_id: string;
+  alerta_id?: string | null;
   socio_id: string;
   room_name: string;
   estado: 'llamando' | 'activa' | 'rechazada' | 'finalizada' | 'sin_respuesta';
@@ -308,12 +308,13 @@ export default function VoiceCallOverlay({
         // Ignorar
       }
 
-      // Solicitar token de LiveKit al backend
+      // Solicitar token de LiveKit al backend (soporta emergencia con alertaId o llamada directa con callId)
       const res = await fetch(`${API_BASE_URL}/api/voice/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          alertaId: call.alerta_id,
+          alertaId: call.alerta_id || undefined,
+          callId: call.id,
           role: 'vecino',
           socioId: currentSocioId,
           displayName: socioNombre,
@@ -498,7 +499,9 @@ export default function VoiceCallOverlay({
                   ? 'CONECTANDO AUDIO SEGURO...'
                   : phase === 'error'
                     ? 'NO SE PUDO CONECTAR'
-                    : 'EMERGENCIA • BOMBEROS VERÓNICA'}
+                    : activeCall.alerta_id
+                      ? 'EMERGENCIA • BOMBEROS VERÓNICA'
+                      : 'LLAMADA DIRECTA • BOMBEROS VERÓNICA'}
             </Text>
           </View>
 

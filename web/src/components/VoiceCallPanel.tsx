@@ -22,7 +22,7 @@ import {
 import { supabase } from '@/lib/supabase';
 
 export interface VoiceCallTarget {
-  alertaId: string;
+  alertaId?: string | null;
   socioId: string;
   vecinoNombre: string;
   vecinoTelefono: string;
@@ -216,12 +216,14 @@ export default function VoiceCallPanel({
         setStatusMessage('Solicitando acceso al micrófono y sala segura...');
         setErrorDetail(null);
 
-        // 1. Pedir token al servidor Next.js
+        // 1. Pedir token al servidor Next.js (emergencia con alertaId o llamada directa desde Padrón)
         const tokenRes = await fetch('/api/voice/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            alertaId: target.alertaId,
+            alertaId: target.alertaId || undefined,
+            socioId: target.socioId,
+            direct: !target.alertaId,
             role: 'cuartelero',
             displayName: operadorNombre || 'Cuartel Bomberos Verónica',
           }),
@@ -234,18 +236,23 @@ export default function VoiceCallPanel({
 
         if (cancelled) return;
 
-        // 2. Finalizar cualquier llamada previa colgada para esta misma alerta
-        await supabase
+        // 2. Finalizar cualquier llamada previa colgada para esta misma alerta o socio
+        const cleanupQuery = supabase
           .from('llamadas_voz')
           .update({ estado: 'finalizada', ended_at: new Date().toISOString() })
-          .eq('alerta_id', target.alertaId)
           .in('estado', ['llamando', 'activa']);
+
+        if (target.alertaId) {
+          await cleanupQuery.eq('alerta_id', target.alertaId);
+        } else {
+          await cleanupQuery.eq('socio_id', target.socioId);
+        }
 
         // 3. Registrar la nueva llamada en Supabase (dispara Realtime en la app del vecino)
         const { data: callRow, error: insertError } = await supabase
           .from('llamadas_voz')
           .insert({
-            alerta_id: target.alertaId,
+            alerta_id: target.alertaId || null,
             socio_id: target.socioId,
             room_name: tokenData.roomName,
             estado: 'llamando',
@@ -374,7 +381,7 @@ export default function VoiceCallPanel({
                   data: {
                     type: 'voice_call',
                     callId: callRow.id,
-                    alertaId: target.alertaId,
+                    alertaId: target.alertaId || null,
                     url: `/?callId=${callRow.id}`,
                   },
                 },

@@ -13,7 +13,9 @@ export async function OPTIONS() {
 }
 
 interface VoiceTokenRequest {
-  alertaId?: string;
+  alertaId?: string | null;
+  callId?: string | null;
+  direct?: boolean;
   role?: 'cuartelero' | 'vecino';
   socioId?: string;
   displayName?: string;
@@ -36,47 +38,103 @@ export async function POST(req: Request) {
     }
 
     const body = (await req.json()) as VoiceTokenRequest;
-    const { alertaId, role, socioId, displayName } = body;
+    const { alertaId, callId, direct, role, socioId, displayName } = body;
 
-    if (!alertaId || !role || (role !== 'cuartelero' && role !== 'vecino')) {
+    if (!role || (role !== 'cuartelero' && role !== 'vecino')) {
       return NextResponse.json(
-        { error: 'Parámetros inválidos. Se requiere alertaId y role ("cuartelero" o "vecino").' },
+        { error: 'Parámetros inválidos. Se requiere role ("cuartelero" o "vecino").' },
         { status: 400, headers: CORS_HEADERS }
       );
     }
 
-    // Validar que la alerta exista y no haya sido cerrada
-    const { data: alerta, error: alertaError } = await supabase
-      .from('alertas')
-      .select('id, socio_id, estado')
-      .eq('id', alertaId)
-      .maybeSingle();
+    let roomName = '';
 
-    if (alertaError || !alerta) {
-      return NextResponse.json(
-        { error: 'La alerta solicitada no existe.' },
-        { status: 404, headers: CORS_HEADERS }
-      );
-    }
+    if (alertaId) {
+      // MODO 1: Llamada asociada a una alerta de emergencia
+      const { data: alerta, error: alertaError } = await supabase
+        .from('alertas')
+        .select('id, socio_id, estado')
+        .eq('id', alertaId)
+        .maybeSingle();
 
-    if (alerta.estado === 'Cerrado') {
-      return NextResponse.json(
-        { error: 'La alerta ya se encuentra cerrada.' },
-        { status: 400, headers: CORS_HEADERS }
-      );
-    }
-
-    // Si solicita el token el vecino, verificar que pertenezca a esa alerta
-    if (role === 'vecino') {
-      if (!socioId || String(alerta.socio_id) !== String(socioId)) {
+      if (alertaError || !alerta) {
         return NextResponse.json(
-          { error: 'No autorizado para unirse a esta sala de emergencia.' },
-          { status: 403, headers: CORS_HEADERS }
+          { error: 'La alerta solicitada no existe.' },
+          { status: 404, headers: CORS_HEADERS }
         );
       }
-    }
 
-    const roomName = `alerta-${alerta.id}`;
+      if (alerta.estado === 'Cerrado') {
+        return NextResponse.json(
+          { error: 'La alerta ya se encuentra cerrada.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      if (role === 'vecino') {
+        if (!socioId || String(alerta.socio_id) !== String(socioId)) {
+          return NextResponse.json(
+            { error: 'No autorizado para unirse a esta sala de emergencia.' },
+            { status: 403, headers: CORS_HEADERS }
+          );
+        }
+      }
+
+      roomName = `alerta-${alerta.id}`;
+    } else if (role === 'cuartelero' && direct && socioId) {
+      // MODO 2A: Llamada directa desde el Padrón iniciada por el cuartelero/admin
+      const { data: socio, error: socioError } = await supabase
+        .from('socios')
+        .select('id')
+        .eq('id', socioId)
+        .maybeSingle();
+
+      if (socioError || !socio) {
+        return NextResponse.json(
+          { error: 'El vecino/socio seleccionado no existe.' },
+          { status: 404, headers: CORS_HEADERS }
+        );
+      }
+
+      roomName = `directo-${socio.id}-${Date.now()}`;
+    } else if (callId) {
+      // MODO 2B: Vecino (o cuartelero) uniéndose a una llamada directa registrada en llamadas_voz
+      const { data: llamada, error: callError } = await supabase
+        .from('llamadas_voz')
+        .select('id, socio_id, room_name, estado')
+        .eq('id', callId)
+        .maybeSingle();
+
+      if (callError || !llamada) {
+        return NextResponse.json(
+          { error: 'La llamada solicitada no existe.' },
+          { status: 404, headers: CORS_HEADERS }
+        );
+      }
+
+      if (llamada.estado !== 'llamando' && llamada.estado !== 'activa') {
+        return NextResponse.json(
+          { error: 'La llamada ya finalizó.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      if (role === 'vecino') {
+        if (!socioId || String(llamada.socio_id) !== String(socioId)) {
+          return NextResponse.json(
+            { error: 'No autorizado para unirse a esta llamada.' },
+            { status: 403, headers: CORS_HEADERS }
+          );
+        }
+      }
+
+      roomName = llamada.room_name;
+    } else {
+      return NextResponse.json(
+        { error: 'Parámetros inválidos. Se requiere alertaId, callId o llamada directa con socioId.' },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
     const safeName = (displayName || '').trim().slice(0, 60);
     const identity =
       role === 'cuartelero'
