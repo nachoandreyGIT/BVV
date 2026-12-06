@@ -1,16 +1,14 @@
 import 'react-native-gesture-handler';
+import '../lib/initLiveKit';
 import { Stack, router, ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import * as Notifications from 'expo-notifications';
 import { setupNotificationChannels } from '../lib/notificationSounds';
-import { initLiveKitGlobals } from '../lib/livekit';
 import VoiceCallOverlay from '../components/VoiceCallOverlay';
-
-initLiveKitGlobals();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -29,29 +27,46 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   const [pendingCallId, setPendingCallId] = useState<string | null>(null);
+  const handlePendingCallHandled = useCallback(() => setPendingCallId(null), []);
 
   useEffect(() => {
     // Escondemos el splash después de que se monte el layout
     SplashScreen.hideAsync().catch(() => {});
 
     let responseSub: Notifications.EventSubscription | null = null;
+    let receivedSub: Notifications.EventSubscription | null = null;
 
     if (Platform.OS !== 'web') {
       setupNotificationChannels().catch(() => {});
 
-      const handleNotificationData = (data: Record<string, any> | undefined) => {
-        if (!data) return;
-        if (data.type === 'voice_call' && typeof data.callId === 'string') {
-          setPendingCallId(data.callId);
-          return;
+      const extractCallId = (data: Record<string, any> | undefined): string | null => {
+        if (!data) return null;
+        if (data.type === 'voice_call' && typeof data.callId === 'string' && data.callId) {
+          return data.callId;
         }
         const url = data.url as string | undefined;
-        if (url && typeof url === 'string' && url.startsWith('/')) {
+        if (url && typeof url === 'string') {
           const match = url.match(/[?&]callId=([^&]+)/);
           if (match?.[1]) {
-            setPendingCallId(decodeURIComponent(match[1]));
-            return;
+            return decodeURIComponent(match[1]);
           }
+        }
+        return null;
+      };
+
+      const handleNotificationData = (
+        data: Record<string, any> | undefined,
+        allowNavigation: boolean
+      ) => {
+        if (!data) return;
+        const callId = extractCallId(data);
+        if (callId) {
+          setPendingCallId(callId);
+          return;
+        }
+        if (!allowNavigation) return;
+        const url = data.url as string | undefined;
+        if (url && typeof url === 'string' && url.startsWith('/')) {
           setTimeout(() => {
             try {
               router.push(url as any);
@@ -60,7 +75,15 @@ export default function RootLayout() {
         }
       };
 
-      // Manejo seguro de apertura por notificación sin hooks sincrónicos que puedan fallar en crawlers
+      // 1. Escuchar recepción de Push con la app ABIERTA en primer plano (abre controles al instante)
+      receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+        handleNotificationData(
+          notification?.request?.content?.data as Record<string, any> | undefined,
+          false
+        );
+      });
+
+      // 2. Apertura en frío tocando la notificación
       Notifications.getLastNotificationResponseAsync()
         .then((response) => {
           if (
@@ -68,23 +91,28 @@ export default function RootLayout() {
             response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER
           ) {
             handleNotificationData(
-              response.notification?.request?.content?.data as Record<string, any> | undefined
+              response.notification?.request?.content?.data as Record<string, any> | undefined,
+              true
             );
           }
         })
         .catch(() => {});
 
-      // Escuchar cuando el usuario toca la notificación con la app ya en segundo plano
+      // 3. Usuario toca la notificación con la app en segundo plano
       responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
         if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
           handleNotificationData(
-            response.notification?.request?.content?.data as Record<string, any> | undefined
+            response.notification?.request?.content?.data as Record<string, any> | undefined,
+            true
           );
         }
       });
     }
 
     return () => {
+      if (receivedSub) {
+        receivedSub.remove();
+      }
       if (responseSub) {
         responseSub.remove();
       }
@@ -98,7 +126,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false }} />
         <VoiceCallOverlay
           pendingCallId={pendingCallId}
-          onPendingCallHandled={() => setPendingCallId(null)}
+          onPendingCallHandled={handlePendingCallHandled}
         />
       </View>
     </SafeAreaProvider>

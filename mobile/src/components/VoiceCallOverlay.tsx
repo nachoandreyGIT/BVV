@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
-  Modal,
   View,
   Text,
   TouchableOpacity,
@@ -9,6 +8,7 @@ import {
   ActivityIndicator,
   Platform,
   AppState,
+  BackHandler,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +61,11 @@ export default function VoiceCallOverlay({
   const activeCallRef = useRef<LlamadaVozRow | null>(null);
   const phaseRef = useRef<CallPhase>('entrante');
   const dismissingRef = useRef(false);
+  const onPendingHandledRef = useRef(onPendingCallHandled);
+
+  useEffect(() => {
+    onPendingHandledRef.current = onPendingCallHandled;
+  }, [onPendingCallHandled]);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -125,15 +130,18 @@ export default function VoiceCallOverlay({
     dismissingRef.current = false;
   }, [cleanupRoom]);
 
-  // Consultar si hay una llamada entrante reciente (útil al abrir desde Push o volver de segundo plano)
+  // Consultar si hay una llamada entrante reciente (útil al abrir desde Push, volver al frente o respaldo si cae Realtime)
   const checkIncomingCalls = useCallback(
     async (explicitCallId?: string | null) => {
       const currentSocioId = socioId || (await refreshSocioId());
       if (!currentSocioId) return;
-      if (activeCallRef.current && phaseRef.current === 'activa') return;
+      if (activeCallRef.current && (phaseRef.current === 'activa' || phaseRef.current === 'conectando')) {
+        return;
+      }
 
       try {
-        const sixtySecondsAgo = new Date(Date.now() - 60_000).toISOString();
+        // Ventana amplia de 5 minutos para tolerar pequeñas diferencias de reloj en el dispositivo
+        const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
         let query = supabase
           .from('llamadas_voz')
           .select('*')
@@ -145,7 +153,7 @@ export default function VoiceCallOverlay({
         if (explicitCallId) {
           query = query.eq('id', explicitCallId);
         } else {
-          query = query.gte('created_at', sixtySecondsAgo);
+          query = query.gte('created_at', fiveMinutesAgo);
         }
 
         const { data } = await query;
@@ -157,36 +165,62 @@ export default function VoiceCallOverlay({
             setErrorMessage(null);
             setElapsedSeconds(0);
           }
+        } else if (
+          !explicitCallId &&
+          activeCallRef.current &&
+          phaseRef.current === 'entrante'
+        ) {
+          // Si la llamada entrante dejó de estar en 'llamando' (ej. el cuartelero cortó) y Realtime se perdió, cerrar
+          const { data: currentRow } = await supabase
+            .from('llamadas_voz')
+            .select('estado')
+            .eq('id', activeCallRef.current.id)
+            .maybeSingle();
+          if (currentRow && currentRow.estado !== 'llamando') {
+            closeOverlay();
+          }
         }
       } catch (e) {
         console.warn('[VoiceCallOverlay] Error revisando llamadas entrantes:', e);
       } finally {
-        if (explicitCallId && onPendingCallHandled) {
-          onPendingCallHandled();
+        if (explicitCallId && onPendingHandledRef.current) {
+          onPendingHandledRef.current();
         }
       }
     },
-    [socioId, refreshSocioId, onPendingCallHandled]
+    [socioId, refreshSocioId, closeOverlay]
   );
 
-  // Reaccionar cuando el usuario toca la notificación Push de llamada
+  // Reaccionar cuando llega o el usuario toca una notificación Push de llamada
   useEffect(() => {
     if (pendingCallId) {
       checkIncomingCalls(pendingCallId);
     }
   }, [pendingCallId, checkIncomingCalls]);
 
-  // Revisar llamadas pendientes al volver a primer plano
+  // Revisar llamadas pendientes al volver a primer plano + respaldo cada 2.5s mientras está en primer plano
   useEffect(() => {
+    if (!socioId) return;
+
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         checkIncomingCalls();
       }
     });
-    return () => sub.remove();
-  }, [checkIncomingCalls]);
 
-  // Suscripción en tiempo real a llamadas_voz para este socio
+    const fallbackPoll = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        checkIncomingCalls();
+      }
+    }, 2500);
+
+    return () => {
+      sub.remove();
+      clearInterval(fallbackPoll);
+    };
+  }, [socioId, checkIncomingCalls]);
+
+  // Suscripción en tiempo real a llamadas_voz sin filtro de servidor (patrón probado en index.tsx)
   useEffect(() => {
     if (!socioId) return;
 
@@ -198,41 +232,32 @@ export default function VoiceCallOverlay({
       .on(
         'postgres_changes',
         {
-          event: 'INSERT',
+          event: '*',
           schema: 'public',
           table: 'llamadas_voz',
-          filter: `socio_id=eq.${socioId}`,
         },
         (payload) => {
-          const row = payload.new as LlamadaVozRow;
-          if (row && row.estado === 'llamando') {
+          const row = payload.new as LlamadaVozRow | undefined;
+          if (!row || String(row.socio_id) !== String(socioId)) return;
+
+          if (payload.eventType === 'INSERT' && row.estado === 'llamando') {
             setActiveCall(row);
             setPhase('entrante');
             setErrorMessage(null);
             setElapsedSeconds(0);
+            return;
           }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'llamadas_voz',
-          filter: `socio_id=eq.${socioId}`,
-        },
-        (payload) => {
-          const row = payload.new as LlamadaVozRow;
-          if (!row || activeCallRef.current?.id !== row.id) return;
 
-          if (
-            row.estado === 'finalizada' ||
-            row.estado === 'sin_respuesta' ||
-            row.estado === 'rechazada'
-          ) {
-            if (!dismissingRef.current) {
-              dismissingRef.current = true;
-              closeOverlay();
+          if (payload.eventType === 'UPDATE' && activeCallRef.current?.id === row.id) {
+            if (
+              row.estado === 'finalizada' ||
+              row.estado === 'sin_respuesta' ||
+              row.estado === 'rechazada'
+            ) {
+              if (!dismissingRef.current) {
+                dismissingRef.current = true;
+                closeOverlay();
+              }
             }
           }
         }
@@ -368,6 +393,8 @@ export default function VoiceCallOverlay({
 
       await room.connect(tokenData.wsUrl, tokenData.token);
       await room.localParticipant.setMicrophoneEnabled(true);
+      // Reforzar altavoz tras conectar WebRTC (algunos Android resetean la ruta al abrir el peer)
+      await setVoiceSpeakerEnabled(true);
 
       // Notificar al cuartelero que ya atendimos
       await supabase
@@ -444,31 +471,31 @@ export default function VoiceCallOverlay({
     return `${mins}:${secs}`;
   };
 
+  // Interceptar botón Atrás en Android mientras el overlay de llamada está abierto
+  useEffect(() => {
+    if (!activeCall || Platform.OS !== 'android') return;
+    const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (phaseRef.current === 'error') {
+        closeOverlay();
+      }
+      return true;
+    });
+    return () => backSub.remove();
+  }, [activeCall, closeOverlay]);
+
   if (!activeCall) return null;
 
   return (
-    <Modal
-      visible={Boolean(activeCall)}
-      animationType="slide"
-      transparent={false}
-      statusBarTranslucent
-      onRequestClose={() => {
-        if (phase === 'entrante') {
-          handleRejectCall();
-        } else if (phase === 'error') {
-          closeOverlay();
-        }
-      }}
+    <View
+      style={[
+        styles.fullscreenOverlay,
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top + 24, 56),
+          paddingBottom: Math.max(insets.bottom + 24, 40),
+        },
+      ]}
     >
-      <View
-        style={[
-          styles.container,
-          {
-            paddingTop: Math.max(insets.top + 24, 56),
-            paddingBottom: Math.max(insets.bottom + 24, 40),
-          },
-        ]}
-      >
         <LinearGradient
           colors={
             phase === 'activa'
@@ -644,11 +671,19 @@ export default function VoiceCallOverlay({
           </Text>
         </View>
       </View>
-    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  fullscreenOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 99999,
+    elevation: 99999,
+  },
   container: {
     flex: 1,
     backgroundColor: '#000',

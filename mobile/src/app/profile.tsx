@@ -80,6 +80,15 @@ export default function ProfileScreen() {
 
   const handleLogout = async () => {
     await stopSampleSound();
+    try {
+      const socioId = await AsyncStorage.getItem('socioId');
+      if (socioId) {
+        // Desvincular push_token para que un dispositivo con sesión cerrada no siga recibiendo avisos/llamadas
+        await supabase.from('socios').update({ push_token: null }).eq('id', socioId);
+      }
+    } catch {
+      // Ignorar si falla sin conexión
+    }
     await AsyncStorage.removeItem('socioId');
     router.replace('/register');
   };
