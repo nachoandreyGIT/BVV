@@ -1,9 +1,10 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { Bell, Flame, Car, Phone, ShieldAlert, X, LogOut, LifeBuoy, AlertTriangle, Edit3, Megaphone, Zap, MapPin } from 'lucide-react';
+import { Bell, Flame, Car, Phone, PhoneCall, ShieldAlert, X, LogOut, LifeBuoy, AlertTriangle, Edit3, Megaphone, Zap, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import VoiceCallPanel, { VoiceCallTarget } from '@/components/VoiceCallPanel';
 
 const SUGERENCIAS_SUBTIPO: Record<string, string[]> = {
   fire: [
@@ -55,10 +56,13 @@ export default function Dashboard() {
   const [recentComunicados, setRecentComunicados] = useState<any[]>([]);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [rol, setRol] = useState<string | null>(null);
+  const [operadorUsuario, setOperadorUsuario] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<'alerts' | 'map'>('alerts');
+  const [activeVoiceCall, setActiveVoiceCall] = useState<VoiceCallTarget | null>(null);
 
   useEffect(() => {
     setRol(localStorage.getItem('rol'));
+    setOperadorUsuario(localStorage.getItem('usuario'));
   }, []);
   
   // Estados para el Modal de Difusión Masiva y Edición
@@ -206,13 +210,24 @@ export default function Dashboard() {
     if (!sirenRef.current) return;
     const pendingAlerts = alerts.filter(a => a.estado === 'Pendiente');
     
-    // Si hay alerta seleccionada (modal abierto), pausamos el sonido
-    if (audioEnabled && pendingAlerts.length > 0 && !selectedAlert) {
+    // Si hay alerta seleccionada (modal abierto) o llamada de voz activa, pausamos el sonido
+    if (audioEnabled && pendingAlerts.length > 0 && !selectedAlert && !activeVoiceCall) {
       sirenRef.current.play();
     } else {
       sirenRef.current.pause();
     }
-  }, [alerts, audioEnabled, selectedAlert]);
+  }, [alerts, audioEnabled, selectedAlert, activeVoiceCall]);
+
+  const startVoiceCall = (alert: any) => {
+    if (!alert?.socio_id) return;
+    setActiveVoiceCall({
+      alertaId: alert.id,
+      socioId: alert.socio_id,
+      vecinoNombre: alert.user || 'Vecino',
+      vecinoTelefono: alert.phone || 'N/A',
+      vecinoDireccion: alert.address || 'N/A',
+    });
+  };
 
   const getAlertComunicado = (alert: any) => {
     if (!alert || recentComunicados.length === 0) return null;
@@ -596,12 +611,32 @@ export default function Dashboard() {
                     <p className="text-sm"><span className="text-slate-500">Vecino:</span> <strong className="text-white">{selectedAlert.user}</strong></p>
                     <p className="text-sm"><span className="text-slate-500">Lugar:</span> <strong className="text-white">{selectedAlert.address}</strong></p>
                   </div>
-                  <a 
-                    href={`tel:${selectedAlert.phone}`} 
-                    className="inline-flex items-center gap-2 bg-blue-600/30 hover:bg-blue-600 text-blue-300 hover:text-white px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-blue-500/40"
-                  >
-                    <Phone size={14} /> Llamar: {selectedAlert.phone}
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedAlert.socio_id && (
+                      <button
+                        type="button"
+                        onClick={() => startVoiceCall(selectedAlert)}
+                        disabled={activeVoiceCall?.alertaId === selectedAlert.id}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-bold text-sm transition-colors border ${
+                          activeVoiceCall?.alertaId === selectedAlert.id
+                            ? 'bg-emerald-600/30 text-emerald-200 border-emerald-400/60 cursor-default'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400 shadow-lg shadow-emerald-900/30'
+                        }`}
+                        title="Inicia comunicación de voz en vivo directamente con la app del vecino"
+                      >
+                        <PhoneCall size={15} />
+                        {activeVoiceCall?.alertaId === selectedAlert.id
+                          ? 'Llamada en curso...'
+                          : 'Hablar en vivo (App)'}
+                      </button>
+                    )}
+                    <a 
+                      href={`tel:${selectedAlert.phone}`} 
+                      className="inline-flex items-center gap-2 bg-blue-600/30 hover:bg-blue-600 text-blue-300 hover:text-white px-4 py-2 rounded-lg font-bold text-sm transition-colors border border-blue-500/40"
+                    >
+                      <Phone size={14} /> Llamar: {selectedAlert.phone}
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -1131,7 +1166,20 @@ export default function Dashboard() {
                       </div>
                     )}
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      {alert.socio_id && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            startVoiceCall(alert);
+                          }}
+                          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-3 rounded-lg transition-colors text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/20"
+                          title="Hablar en vivo por voz con el vecino desde la app"
+                        >
+                          <PhoneCall size={13} />
+                          VOZ APP
+                        </button>
+                      )}
                       <button 
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1158,6 +1206,9 @@ export default function Dashboard() {
                       <button 
                         onClick={async (e) => {
                           e.stopPropagation();
+                          if (activeVoiceCall?.alertaId === alert.id) {
+                            setActiveVoiceCall(null);
+                          }
                           await supabase.from('alertas').update({ estado: 'Cerrado' }).eq('id', alert.id);
                         }}
                         className="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-3 rounded-lg transition-colors text-xs"
@@ -1206,6 +1257,16 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* Panel flotante de llamada de voz en vivo con el vecino (LiveKit) */}
+      {activeVoiceCall && (
+        <VoiceCallPanel
+          key={activeVoiceCall.alertaId}
+          target={activeVoiceCall}
+          operadorNombre={operadorUsuario || 'Cuartelero'}
+          onClose={() => setActiveVoiceCall(null)}
+        />
+      )}
 
       {/* Barra inferior de navegación en móviles (< lg) para alternar entre Consola de Alertas y Mapa */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-[1500] bg-slate-950 border-t border-slate-800 grid grid-cols-2 h-14 shadow-2xl">

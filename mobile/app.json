@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bomberos BVV",
     "slug": "mobile",
-    "version": "1.0.19",
+    "version": "1.0.20",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bomberosbvv",
@@ -13,17 +13,23 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio.",
+        "NSMicrophoneUsageDescription": "Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.bvv.bomberos",
-      "versionCode": 19,
+      "versionCode": 20,
       "permissions": [
         "VIBRATE",
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS"
+      ],
+      "blockedPermissions": [
+        "android.permission.CAMERA"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#0f172a",
@@ -66,7 +72,25 @@
           "imageWidth": 180
         }
       ],
-      "./plugins/withOptionalPortrait"
+      "./plugins/withOptionalPortrait",
+      "./plugins/withAudioOnlyWebRTC",
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication"
+          },
+          "ios": {
+            "enableMultitaskingCameraAccess": false
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
