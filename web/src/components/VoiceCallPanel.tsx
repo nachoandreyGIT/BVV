@@ -382,7 +382,7 @@ export default function VoiceCallPanel({
                     type: 'voice_call',
                     callId: callRow.id,
                     alertaId: target.alertaId || null,
-                    url: `/?callId=${callRow.id}`,
+                    url: `/llamada?callId=${callRow.id}`,
                   },
                 },
               ]),

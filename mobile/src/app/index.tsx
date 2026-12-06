@@ -458,7 +458,8 @@ export default function PanicScreen() {
 
         <Text style={styles.footerNote}>
           🛡️ Servicio público de auxilio gratuito 24 hs • Verónica{'\n'}
-          Canal complementario: ante falta de señal llame al 100 o 911
+          Canal complementario: ante falta de señal llame al 100 o 911{'\n'}
+          v1.0.20 • Voz en vivo
         </Text>
       </View>
     </View>

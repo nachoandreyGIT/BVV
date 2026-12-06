@@ -1,14 +1,15 @@
 import 'react-native-gesture-handler';
 import '../lib/initLiveKit';
-import { Stack, router, ErrorBoundaryProps } from 'expo-router';
+import { Stack, router, usePathname, ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setupNotificationChannels } from '../lib/notificationSounds';
-import VoiceCallOverlay from '../components/VoiceCallOverlay';
+import { supabase } from '../lib/supabase';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -26,11 +27,66 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
-  const [pendingCallId, setPendingCallId] = useState<string | null>(null);
-  const handlePendingCallHandled = useCallback(() => setPendingCallId(null), []);
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  const lastOpenedCallIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    // Escondemos el splash después de que se monte el layout
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
+  const openCallScreen = useCallback((callId: string, delayMs = 0) => {
+    if (!callId) return;
+    if (pathnameRef.current === '/llamada' && lastOpenedCallIdRef.current === callId) {
+      return;
+    }
+    if (lastOpenedCallIdRef.current === callId) {
+      return;
+    }
+    lastOpenedCallIdRef.current = callId;
+
+    const navigate = () => {
+      try {
+        router.push({ pathname: '/llamada', params: { callId } } as any);
+      } catch (e) {
+        console.warn('[RootLayout] Error navegando a /llamada:', e);
+        lastOpenedCallIdRef.current = null;
+      }
+    };
+
+    if (delayMs > 0) {
+      setTimeout(navigate, delayMs);
+    } else {
+      navigate();
+    }
+  }, []);
+
+  const checkPendingCalls = useCallback(async () => {
+    if (pathnameRef.current === '/llamada') return;
+    try {
+      const socioId = await AsyncStorage.getItem('socioId');
+      if (!socioId) return;
+
+      const fiveMinAgo = new Date(Date.now() - 5 * 60_000).toISOString();
+      const { data } = await supabase
+        .from('llamadas_voz')
+        .select('id, estado')
+        .eq('socio_id', socioId)
+        .eq('estado', 'llamando')
+        .gte('created_at', fiveMinAgo)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (data && data.length > 0 && data[0].id) {
+        openCallScreen(data[0].id);
+      }
+    } catch (e) {
+      console.warn('[RootLayout] Error verificando llamadas entrantes:', e);
+    }
+  }, [openCallScreen]);
+
+  // 1. Notificaciones Push (primer plano, segundo plano y apertura en frío)
+  useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
 
     let responseSub: Notifications.EventSubscription | null = null;
@@ -56,12 +112,13 @@ export default function RootLayout() {
 
       const handleNotificationData = (
         data: Record<string, any> | undefined,
-        allowNavigation: boolean
+        allowNavigation: boolean,
+        delayMs = 0
       ) => {
         if (!data) return;
         const callId = extractCallId(data);
         if (callId) {
-          setPendingCallId(callId);
+          openCallScreen(callId, delayMs);
           return;
         }
         if (!allowNavigation) return;
@@ -75,15 +132,16 @@ export default function RootLayout() {
         }
       };
 
-      // 1. Escuchar recepción de Push con la app ABIERTA en primer plano (abre controles al instante)
+      // Push recibido con la app abierta -> navega al instante a /llamada
       receivedSub = Notifications.addNotificationReceivedListener((notification) => {
         handleNotificationData(
           notification?.request?.content?.data as Record<string, any> | undefined,
-          false
+          false,
+          0
         );
       });
 
-      // 2. Apertura en frío tocando la notificación
+      // App abierta en frío tocando la notificación
       Notifications.getLastNotificationResponseAsync()
         .then((response) => {
           if (
@@ -92,42 +150,88 @@ export default function RootLayout() {
           ) {
             handleNotificationData(
               response.notification?.request?.content?.data as Record<string, any> | undefined,
-              true
+              true,
+              450
             );
           }
         })
         .catch(() => {});
 
-      // 3. Usuario toca la notificación con la app en segundo plano
+      // Usuario toca la notificación con la app en segundo plano
       responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
         if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
           handleNotificationData(
             response.notification?.request?.content?.data as Record<string, any> | undefined,
-            true
+            true,
+            150
           );
         }
       });
     }
 
     return () => {
-      if (receivedSub) {
-        receivedSub.remove();
-      }
-      if (responseSub) {
-        responseSub.remove();
-      }
+      if (receivedSub) receivedSub.remove();
+      if (responseSub) responseSub.remove();
     };
-  }, []);
+  }, [openCallScreen]);
+
+  // 2. Supabase Realtime + respaldo polling cada 2.5s en primer plano
+  useEffect(() => {
+    checkPendingCalls();
+
+    const channel = supabase
+      .channel(`global_voice_watch_${Date.now()}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'llamadas_voz',
+        },
+        async (payload) => {
+          const row = payload.new as { id?: string; socio_id?: string; estado?: string } | undefined;
+          if (!row?.id || row.estado !== 'llamando') return;
+          const mySocioId = await AsyncStorage.getItem('socioId');
+          if (mySocioId && String(row.socio_id) === String(mySocioId)) {
+            openCallScreen(row.id);
+          }
+        }
+      )
+      .subscribe();
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkPendingCalls();
+      }
+    });
+
+    const fallbackPoll = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        checkPendingCalls();
+      }
+    }, 2500);
+
+    return () => {
+      supabase.removeChannel(channel);
+      appStateSub.remove();
+      clearInterval(fallbackPoll);
+    };
+  }, [checkPendingCalls, openCallScreen]);
 
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false }} />
-        <VoiceCallOverlay
-          pendingCallId={pendingCallId}
-          onPendingCallHandled={handlePendingCallHandled}
-        />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen
+            name="llamada"
+            options={{
+              headerShown: false,
+              gestureEnabled: false,
+              animation: 'slide_from_bottom',
+            }}
+          />
+        </Stack>
       </View>
     </SafeAreaProvider>
   );
