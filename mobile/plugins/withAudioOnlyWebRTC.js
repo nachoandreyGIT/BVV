@@ -3,18 +3,21 @@ const { withInfoPlist, withAndroidManifest } = require('expo/config-plugins');
 const MIC_PERMISSION_TEXT =
   'Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia.';
 
+const CAMERA_PERMISSION_TEXT =
+  'Bomberos Voluntarios de Verónica puede utilizar la cámara en funciones de asistencia visual en vivo con el cuartel ante emergencias (actualmente el canal de llamada utiliza únicamente audio).';
+
 /**
- * Config Plugin de Expo para garantizar una configuración estrictamente SOLO AUDIO:
- * - Establece la descripción en español de NSMicrophoneUsageDescription en iOS.
- * - Elimina NSCameraUsageDescription de Info.plist para evitar rechazos de Apple App Store
- *   por declarar permisos de cámara sin usar video.
- * - Elimina android.permission.CAMERA del AndroidManifest si algún plugin WebRTC lo inyectó,
- *   asegurando además RECORD_AUDIO y MODIFY_AUDIO_SETTINGS.
+ * Config Plugin de Expo para WebRTC de voz:
+ * - Establece descripciones claras en español de NSMicrophoneUsageDescription y
+ *   NSCameraUsageDescription en iOS (Apple ITMS-90683 exige NSCameraUsageDescription
+ *   porque el binario nativo de WebRTC referencia APIs de cámara aunque solo se use audio).
+ * - Elimina android.permission.CAMERA del AndroidManifest ya que Android no lo exige
+ *   para llamadas de solo audio, asegurando RECORD_AUDIO y MODIFY_AUDIO_SETTINGS.
  */
 function withAudioOnlyWebRTC(config) {
   config = withInfoPlist(config, (modConfig) => {
     modConfig.modResults.NSMicrophoneUsageDescription = MIC_PERMISSION_TEXT;
-    delete modConfig.modResults.NSCameraUsageDescription;
+    modConfig.modResults.NSCameraUsageDescription = CAMERA_PERMISSION_TEXT;
     return modConfig;
   });
 

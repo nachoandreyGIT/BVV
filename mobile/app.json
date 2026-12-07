@@ -14,6 +14,7 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Bomberos Voluntarios de Verónica necesita acceder a tu ubicación GPS exacta para enviar las dotaciones de rescate e incendio al lugar preciso de tu emergencia cuando presionas el botón de auxilio.",
         "NSMicrophoneUsageDescription": "Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia.",
+        "NSCameraUsageDescription": "Bomberos Voluntarios de Verónica puede utilizar la cámara en funciones de asistencia visual en vivo con el cuartel ante emergencias (actualmente el canal de llamada utiliza únicamente audio).",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -88,7 +89,8 @@
       [
         "@config-plugins/react-native-webrtc",
         {
-          "microphonePermission": "Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia."
+          "microphonePermission": "Bomberos Voluntarios de Verónica necesita acceso al micrófono para permitirte hablar en vivo con el cuartelero cuando solicitas ayuda en una emergencia.",
+          "cameraPermission": "Bomberos Voluntarios de Verónica puede utilizar la cámara en funciones de asistencia visual en vivo con el cuartel ante emergencias (actualmente el canal de llamada utiliza únicamente audio)."
         }
       ]
     ],
